@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>必發衝突盤分析（ID 版）</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0; margin:0; padding:16px; }
+    .wrap { max-width:900px; margin:0 auto; }
+    .card { background:#1e293b; border:1px solid #334155; border-radius:12px; padding:16px; margin-bottom:12px; }
+    .bar { display:flex; gap:8px; }
+    input { flex:1; padding:10px 12px; border-radius:8px; border:1px solid #475569; background:#0b1220; color:#fff; font-size:1rem; }
+    button { padding:10px 16px; border:0; border-radius:8px; background:#38bdf8; color:#06121f; font-weight:700; cursor:pointer; }
+    .alert { padding:12px; border-radius:8px; margin-bottom:12px; font-weight:600; background:rgba(245,158,11,.16); border-left:4px solid #f59e0b; }
+    .alert.bad { background:rgba(239,68,68,.18); border-left-color:#ef4444; }
+    .alert.ok { background:rgba(34,197,94,.16); border-left-color:#22c55e; }
+    table { width:100%; border-collapse:collapse; font-size:.9rem; }
+    th, td { padding:8px; border-bottom:1px solid #334155; text-align:left; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="bar">
+        <input id="matchId" placeholder="輸入賽事 ID，例如 5104878" inputmode="numeric" />
+        <button onclick="run()">開始分析</button>
+      </div>
+    </div>
+    <div id="out"></div>
+  </div>
+  <script>
+    async function run() {
+      const id = document.getElementById("matchId").value.replace(/\D/g, "");
+      const out = document.getElementById("out");
+      if (!id) { out.innerHTML = `<div class="alert bad">請先輸入賽事 ID</div>`; return; }
+      out.innerHTML = `<div class="card">查詢中（${id}）...</div>`;
+      const res = await fetch(`/api/analyze?id=${encodeURIComponent(id)}`);
+      const data = await res.json();
+      if (!data.ok) {
+        out.innerHTML = `<div class="alert bad">${data.error}</div>`;
+        return;
+      }
+      const alertCls = data.conflictLevel === "conflict" ? "bad" : data.conflictLevel === "single" ? "ok" : "";
+      const alertText = data.conflictLevel === "conflict"
+        ? `⚠️ 衝突盤警示（${data.highNames.join("＋")} 同達 4/5 以上），建議降級觀望`
+        : data.conflictLevel === "multi"
+        ? `⚠️ 多高分警示（${data.highNames.join("＋")} 同達 4/5 以上）`
+        : data.conflictLevel === "single"
+        ? `✅ 單一主導：${data.highNames[0]}`
+        : `觀望盤（無 4/5 以上訊號）`;
+      const rows = data.options.map(o => `
+        <tr>
+          <td><strong>${o.name}</strong></td>
+          <td>${o.signalType}</td>
+          <td>${o.initOdds.toFixed(2)} ➔ ${o.currOdds.toFixed(2)}</td>
+          <td>${o.vwap.toFixed(3)}</td>
+          <td>${Math.round(o.recentCvd)}</td>
+          <td><strong>${o.score}/5</strong></td>
+        </tr>`).join("");
+      out.innerHTML = `
+        <div class="alert ${alertCls}">${alertText}</div>
+        <div class="card">
+          <div style="color:#94a3b8;font-size:.88rem;margin-bottom:8px;">來源：${data.source}｜區間：${data.range}｜總量：${data.totalVol.toLocaleString()}</div>
+          <table>
+            <thead><tr><th>選項</th><th>類型</th><th>初➔現</th><th>VWAP</th><th>近期CVD</th><th>評分</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+    }
+  </script>
+</body>
+</html>
